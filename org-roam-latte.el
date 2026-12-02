@@ -344,58 +344,61 @@ If END is nil, then `(point-max)' will be used."
 This function uses an inverted search strategy: it scans the buffer text for
 word boundaries (O(M)) and verifies them against the keyword hash table (O(1)).
 This avoids the performance penalty of iterating through the entire database."
-  (with-silent-modifications
-    ;; Avoid hard crashes on errors; worst case, just don't draw highlights
-    (with-demoted-errors "Org-roam-latte: %S"
-      (setq start (or start (point-min))
-            end (min (or end (point-max)) (point-max)))
-      ;; Force start < end to fix "Invalid search bound"
-      (when (> start end)
-        (cl-rotatef start end))
-      (save-excursion
-        (save-restriction
-          (narrow-to-region start end)
-          ;; Cleanup invalid overlays first
-          (org-roam-latte--delete-overlays start end)
+  ;; Called from `after-change-functions': preserve the match data of the
+  ;; command that changed the buffer.
+  (save-match-data
+    (with-silent-modifications
+      ;; Avoid hard crashes on errors; worst case, just don't draw highlights
+      (with-demoted-errors "Org-roam-latte: %S"
+        (setq start (or start (point-min))
+              end (min (or end (point-max)) (point-max)))
+        ;; Force start < end to fix "Invalid search bound"
+        (when (> start end)
+          (cl-rotatef start end))
+        (save-excursion
+          (save-restriction
+            (narrow-to-region start end)
+            ;; Cleanup invalid overlays first
+            (org-roam-latte--delete-overlays start end)
 
-          (goto-char start)
-          ;; Search for words/phrases in the buffer
-          (while (re-search-forward "\\b\\w+\\b" end t)
-            (let* ((word-beg (save-excursion (backward-word) (point)))
-                   ;; Check if this word starts a multi-word keyword
-                   (full-match (org-roam-latte--find-longest-match
-                                word-beg end)))
-              (when full-match
-                (let* ((match-beg (car full-match))
-                       (match-end (cdr full-match))
-                       (phrase-text (downcase (buffer-substring-no-properties
-                                               (car full-match)
-                                               (cdr full-match))))
-                       (keyword (org-roam-latte--phrase-to-keyword phrase-text)))
+            (goto-char start)
+            ;; Search for words/phrases in the buffer
+            (while (re-search-forward "\\b\\w+\\b" end t)
+              (let* ((word-beg (save-excursion (backward-word) (point)))
+                     ;; Check if this word starts a multi-word keyword
+                     (full-match (org-roam-latte--find-longest-match
+                                  word-beg end)))
+                (when full-match
+                  (let* ((match-beg (car full-match))
+                         (match-end (cdr full-match))
+                         (phrase-text (downcase (buffer-substring-no-properties
+                                                 (car full-match)
+                                                 (cdr full-match))))
+                         (keyword (org-roam-latte--phrase-to-keyword phrase-text)))
 
-                  ;; If we found a multi-word match, move point to end to
-                  ;; avoid double-counting
-                  (goto-char match-end)
+                    ;; If we found a multi-word match, move point to end to
+                    ;; avoid double-counting
+                    (goto-char match-end)
 
-                  (unless (org-roam-latte--overlay-exists
-                           keyword match-beg match-end)
+                    (unless (org-roam-latte--overlay-exists
+                             keyword match-beg match-end)
 
-                    (let ((o (make-overlay match-beg match-end)))
-                      (overlay-put o 'face 'org-roam-latte-keyword-face)
-                      (overlay-put o 'evaporate t)
-                      (overlay-put o 'keymap org-roam-latte-keyword-map)
-                      (overlay-put o 'mouse-face 'highlight)
-                      ;; To avoid cache inconsistency, we attach the key
-                      ;; instead of the keyword. This will also reduce the
-                      ;; memory load on Emacs. Other functions should use
-                      ;; `org-roam-latte--overlay-to-keyword' to get the
-                      ;; keyword
-                      (overlay-put o 'org-roam-latte-key
-                                   (substring-no-properties keyword))
-                      ;; Longer phrases get higher priority
-                      (overlay-put o 'priority
-                                   (+ org-roam-latte-base-priority
-                                      (length phrase-text))))))))))))))
+                      (let ((o (make-overlay match-beg match-end)))
+                        (overlay-put o 'face 'org-roam-latte-keyword-face)
+                        (overlay-put o 'evaporate t)
+                        (overlay-put o 'keymap org-roam-latte-keyword-map)
+                        (overlay-put o 'mouse-face 'highlight)
+                        ;; To avoid cache inconsistency, we attach the key
+                        ;; instead of the keyword. This will also reduce the
+                        ;; memory load on Emacs. Other functions should use
+                        ;; `org-roam-latte--overlay-to-keyword' to get the
+                        ;; keyword
+                        (overlay-put o 'org-roam-latte-key
+                                     (substring-no-properties keyword))
+                        ;; Longer phrases get higher priority
+                        (overlay-put o 'priority
+                                     (+ org-roam-latte-base-priority
+                                        (length phrase-text)))))))))))))))
 
 (defun org-roam-latte--highlight-buffer (start end &optional buffer)
   "Highlight keywords in BUFFER between START and END positions.
@@ -423,7 +426,7 @@ and end will be used, respectively."
 Otherwise, nil."
   (when (and phrase
              (stringp phrase))
-    (setq pharse (downcase (substring-no-properties phrase)))
+    (setq phrase (downcase (substring-no-properties phrase)))
     (gethash phrase org-roam-latte--keywords)))
 
 (defun org-roam-latte--singularize (phrase)
