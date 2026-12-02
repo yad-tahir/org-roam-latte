@@ -426,7 +426,7 @@ and end will be used, respectively."
 Otherwise, nil."
   (when (and phrase
              (stringp phrase))
-    (setq pharse (downcase (substring-no-properties phrase)))
+    (setq phrase (downcase (substring-no-properties phrase)))
     (gethash phrase org-roam-latte--keywords)))
 
 (defun org-roam-latte--singularize (phrase)
